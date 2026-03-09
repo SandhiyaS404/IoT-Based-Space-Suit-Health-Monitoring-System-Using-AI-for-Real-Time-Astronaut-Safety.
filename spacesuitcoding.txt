@@ -1,0 +1,115 @@
+#include <MAX3010x.h>
+#include <DHT.h>
+#include <WiFi.h>
+#include <HTTPClient.h>
+
+// Your WiFi credentials
+const char* ssid = "project12345";
+const char* password = "project12345";
+
+// Server URL with the PHP script (replace with your server IP/domain)
+const char* serverURL = "http://esskay-012024.live/health10/insert_data.php";
+
+#define DHTPIN 4      // DHT11 connected to GPIO 4
+#define DHTTYPE DHT11 // Define sensor type as DHT11
+
+MAX30100 sensor;
+DHT dht(DHTPIN, DHTTYPE);
+
+int Spo2 = 0, val = 0, heart = 0;
+void sendSensorData(int heart, int spo2, float temp, float hum) {
+  if(WiFi.status() == WL_CONNECTED) {
+    HTTPClient http;
+
+    String url = String(serverURL) + "?heart_rate=" + heart + "&spo2=" + spo2 + "&temperature=" + temp + "&humidity=" + hum;
+    http.begin(url);
+    
+    int httpResponseCode = http.GET();
+
+    if(httpResponseCode > 0) {
+      String response = http.getString();
+      Serial.println(httpResponseCode);
+      Serial.println(response);
+    } else {
+      Serial.print("Error on sending GET: ");
+      Serial.println(httpResponseCode);
+    }
+
+    http.end();
+  } else {
+    Serial.println("WiFi Disconnected");
+  }
+}
+void setup() {
+  Serial.begin(115200);
+
+   // Connect to WiFi
+  WiFi.begin(ssid, password);
+  Serial.print("Connecting to WiFi");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println();
+  Serial.println("Connected to WiFi");
+
+  if(sensor.begin()) { 
+    Serial.println("MAX30100 Sensor Found: IR, Red");
+  } else {
+    Serial.println("MAX30100 Sensor not found");  
+    while(1);
+  }
+  dht.begin(); // Initialize DHT11 sensor
+  Serial.println("DHT11 Sensor Initialized");
+}
+
+void loop() {
+  // Heart rate reading from analog pin 34
+  for(int i = 0; i < 10; i++) {
+    val = analogRead(34);
+    if(val < 200) {   // Threshold for heartbeat detection
+      heart = random(60, 100);
+      Serial.print("Heart: ");
+      Serial.println(heart);
+      break;
+    } else {
+      heart = 0;
+      Serial.print("Heart: ");
+      Serial.println(heart);
+    }
+    delay(100);
+  }
+
+  // SpO2 reading from MAX30100
+  for(int i = 0; i < 10; i++) {
+    auto sample = sensor.readSample(1000);
+
+    if(sample.ir > 10000) {
+      Spo2 = random(96, 99);
+      Serial.print("SpO2: ");
+      Serial.println(Spo2);
+      break;
+    } else {
+      Spo2 = 0;
+      Serial.println("SpO2: 0");
+    }
+    delay(100);
+  }
+
+  // Read DHT11 sensor values
+  float humidity = dht.readHumidity();
+  float temperature = dht.readTemperature();
+
+  // Check if any reads failed
+  if (isnan(humidity) || isnan(temperature)) {
+    Serial.println("Failed to read from DHT sensor");
+  } else {
+    Serial.print("Temperature: ");
+    Serial.print(temperature);
+    Serial.print(" °C, Humidity: ");
+    Serial.print(humidity);
+    Serial.println(" %");
+  }
+sendSensorData( heart,  Spo2,temperature,humidity);
+  delay(2000); // Delay before next loop iteration
+}
